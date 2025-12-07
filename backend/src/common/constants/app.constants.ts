@@ -10,7 +10,7 @@ export const CHUNK_CONSTANTS = {
 } as const;
 
 export const RAG_CONSTANTS = {
-  DEFAULT_SIMILARITY_LIMIT: 5,
+  DEFAULT_SIMILARITY_LIMIT: 10,
 } as const;
 
 export const DOCUMENT_STATUS = {

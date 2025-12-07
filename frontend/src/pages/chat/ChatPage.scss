@@ -1,8 +1,9 @@
 .chat-page {
   display: flex;
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
   background: #000;
+  position: relative;
 }
 
 .chat-container {
@@ -11,6 +12,7 @@
   flex-direction: column;
   height: 100%;
   background: transparent;
+  overflow: hidden;
 }
 
 .messages {
@@ -49,12 +51,12 @@
     background: rgba(139, 92, 246, 0.1);
     border: 1px solid rgba(139, 92, 246, 0.3);
     color: #a78bfa;
-      border-radius: 9999px;
-      cursor: pointer;
-      font-size: 0.9rem;
-      transition: all 0.2s;
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
+    border-radius: 9999px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: all 0.2s;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
 
     &:hover {
       background: rgba(139, 92, 246, 0.2);
@@ -178,6 +180,9 @@
   border-top: 1px solid rgba(75, 85, 99, 0.3);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
 
   .input-field {
     flex: 1;

@@ -111,7 +111,7 @@ export function DocumentProvider({ children }: { children: ReactNode }) {
   const loadDocuments = async (page: number = 1) => {
     dispatch({ type: 'SET_LOADING', payload: true });
     try {
-      const result = await apiService.listDocuments(page, 20);
+      const result = await apiService.listDocuments(page, 5);
       if (page === 1) {
         dispatch({ type: 'SET_DOCUMENTS', payload: result.data });
       } else {
