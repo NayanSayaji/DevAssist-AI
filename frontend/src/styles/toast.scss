@@ -1,0 +1,36 @@
+// Custom toast styles
+.Toastify__toast-container {
+  z-index: 9999;
+}
+
+.Toastify__toast {
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+}
+
+.Toastify__toast--success {
+  background-color: #28a745;
+  color: white;
+}
+
+.Toastify__toast--error {
+  background-color: #dc3545;
+  color: white;
+}
+
+.Toastify__toast--info {
+  background-color: #17a2b8;
+  color: white;
+}
+
+.Toastify__toast--warning {
+  background-color: #ffc107;
+  color: #333;
+}
+
+.Toastify__progress-bar {
+  background: rgba(255, 255, 255, 0.3);
+}
+
