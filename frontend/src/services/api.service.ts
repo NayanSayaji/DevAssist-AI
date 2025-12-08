@@ -114,6 +114,17 @@ class ApiService {
     }
   }
 
+  async getDocumentContent(id: string): Promise<{ content: string; fileName: string; fileType: string }> {
+    try {
+      const response = await this.client.get<ApiResponse<{ content: string; fileName: string; fileType: string }>>(
+        `${API_ENDPOINTS.DOCUMENTS}/${id}/content`,
+      );
+      return response.data.data;
+    } catch (error) {
+      this.handleError(error as AxiosError<ApiError>);
+    }
+  }
+
   async generateEmbeddings(docId: string): Promise<void> {
     try {
       await this.client.post(`${API_ENDPOINTS.INGEST}/${docId}`);
@@ -122,15 +133,125 @@ class ApiService {
     }
   }
 
-  async queryRAG(question: string, chatId?: string): Promise<QueryResponse> {
+  async queryRAG(question: string, chatId?: string, provider?: 'gpt' | 'gemini' | 'ollama'): Promise<QueryResponse> {
     try {
       const response = await this.client.post<ApiResponse<QueryResponse>>(
         API_ENDPOINTS.RAG_QUERY,
-        { question, chatId },
+        { question, chatId, provider },
       );
       return response.data.data;
     } catch (error) {
       this.handleError(error as AxiosError<ApiError>);
+    }
+  }
+
+  async queryRAGStream(
+    question: string,
+    chatId: string | undefined,
+    provider: 'gpt' | 'gemini' | 'ollama' | undefined,
+    onChunk: (chunk: string) => void,
+    onFinal: (response: QueryResponse) => void,
+    onError: (error: Error) => void,
+  ): Promise<void> {
+    try {
+      const response = await fetch(API_ENDPOINTS.RAG_QUERY_STREAM, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ question, chatId, provider }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      if (!response.body) {
+        throw new Error('Response body is null');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let sources: any[] = [];
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const data = line.slice(6); // Remove 'data: ' prefix
+
+              if (data === '[DONE]') {
+                // Call onFinal with accumulated answer and sources
+                onFinal({
+                  answer: '', // Will be set by the caller from accumulated content
+                  sources: sources,
+                });
+                return;
+              }
+
+              try {
+                const parsed = JSON.parse(data);
+
+                if (parsed.type === 'chunk') {
+                  onChunk(parsed.data);
+                } else if (parsed.type === 'sources') {
+                  sources = parsed.data || [];
+                } else if (parsed.type === 'done') {
+                  // Call onFinal with accumulated answer and sources
+                  onFinal({
+                    answer: '', // Will be set by the caller from accumulated content
+                    sources: sources,
+                  });
+                  return;
+                } else if (parsed.type === 'error') {
+                  throw new Error(parsed.data);
+                }
+              } catch (e) {
+                // Skip invalid JSON
+                continue;
+              }
+            }
+          }
+        }
+
+        // Process remaining buffer
+        if (buffer.trim()) {
+          if (buffer.startsWith('data: ')) {
+            const data = buffer.slice(6);
+            if (data === '[DONE]') {
+              onFinal({
+                answer: '',
+                sources: sources,
+              });
+              return;
+            }
+            try {
+              const parsed = JSON.parse(data);
+              if (parsed.type === 'done') {
+                onFinal({
+                  answer: '',
+                  sources: sources,
+                });
+                return;
+              }
+            } catch (e) {
+              // Skip invalid JSON
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    } catch (error) {
+      onError(error instanceof Error ? error : new Error('Unknown error'));
     }
   }
 

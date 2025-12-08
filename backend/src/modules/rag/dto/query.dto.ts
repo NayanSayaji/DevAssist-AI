@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsUUID } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsUUID, IsEnum } from 'class-validator';
+import { AIProviderType } from '../../ingestion/interfaces/ai-provider.interface';
 
 export class QueryDto {
   @ApiProperty({
@@ -18,5 +19,15 @@ export class QueryDto {
   @IsOptional()
   @IsUUID()
   chatId?: string;
+
+  @ApiProperty({
+    description: 'AI provider to use (gpt, gemini, or ollama)',
+    example: 'gpt',
+    enum: AIProviderType,
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(AIProviderType)
+  provider?: AIProviderType;
 }
 

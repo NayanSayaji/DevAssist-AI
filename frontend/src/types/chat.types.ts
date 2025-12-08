@@ -26,6 +26,8 @@ export interface Chat {
   updatedAt: string;
 }
 
+export type AIProvider = 'gpt' | 'gemini' | 'ollama';
+
 export interface ChatState {
   messages: Message[];
   isLoading: boolean;
@@ -33,5 +35,6 @@ export interface ChatState {
   currentChatId: string | null;
   hasMore: boolean;
   page: number;
+  provider: AIProvider;
 }
 

@@ -1,17 +1,20 @@
-import { createContext, useContext, useReducer, ReactNode, useEffect, useCallback } from 'react';
-import { ChatState, Message, QueryResponse } from '../types/chat.types';
+import { createContext, useContext, useReducer, ReactNode, useEffect, useCallback, useRef } from 'react';
+import { ChatState, Message, QueryResponse, AIProvider, Source } from '../types/chat.types';
 import { apiService } from '../services/api.service';
 import { showToast } from '../utils/toast';
 
 type ChatAction =
   | { type: 'SET_MESSAGES'; payload: Message[] }
   | { type: 'ADD_MESSAGE'; payload: Message }
+  | { type: 'UPDATE_MESSAGE'; payload: { id: string; content: string } }
+  | { type: 'UPDATE_MESSAGE_WITH_SOURCES'; payload: { id: string; content: string; sources: Source[] } }
   | { type: 'PREPEND_MESSAGES'; payload: Message[] }
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'CLEAR_MESSAGES' }
   | { type: 'SET_CHAT_ID'; payload: string | null }
-  | { type: 'SET_PAGINATION'; payload: { hasMore: boolean; page: number } };
+  | { type: 'SET_PAGINATION'; payload: { hasMore: boolean; page: number } }
+  | { type: 'SET_PROVIDER'; payload: AIProvider };
 
 const initialState: ChatState = {
   messages: [],
@@ -20,6 +23,7 @@ const initialState: ChatState = {
   currentChatId: null,
   hasMore: false,
   page: 1,
+  provider: 'ollama',
 };
 
 function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -35,6 +39,24 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ...state,
         messages: [...state.messages, action.payload],
         error: null,
+      };
+    case 'UPDATE_MESSAGE':
+      return {
+        ...state,
+        messages: state.messages.map((msg) =>
+          msg.id === action.payload.id
+            ? { ...msg, content: action.payload.content }
+            : msg,
+        ),
+      };
+    case 'UPDATE_MESSAGE_WITH_SOURCES':
+      return {
+        ...state,
+        messages: state.messages.map((msg) =>
+          msg.id === action.payload.id
+            ? { ...msg, content: action.payload.content, sources: action.payload.sources }
+            : msg,
+        ),
       };
     case 'PREPEND_MESSAGES':
       return {
@@ -72,6 +94,11 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ...state,
         ...action.payload,
       };
+    case 'SET_PROVIDER':
+      return {
+        ...state,
+        provider: action.payload,
+      };
     default:
       return state;
   }
@@ -84,12 +111,14 @@ interface ChatContextType {
   loadChat: (chatId: string) => Promise<void>;
   loadMoreMessages: () => Promise<void>;
   setChatId: (chatId: string | null) => void;
+  setProvider: (provider: AIProvider) => void;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(chatReducer, initialState);
+  const streamingContentRef = useRef<string>('');
 
   const loadChat = useCallback(async (chatId: string) => {
     dispatch({ type: 'SET_CHAT_ID', payload: chatId });
@@ -170,38 +199,79 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     };
     dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
 
+    // Create assistant message placeholder for streaming
+    const assistantMessageId = `temp-${Date.now() + 1}`;
+    const assistantMessage: Message = {
+      id: assistantMessageId,
+      chatId: chatId!,
+      role: 'assistant',
+      content: '',
+      createdAt: new Date().toISOString(),
+      timestamp: new Date(),
+    };
+    dispatch({ type: 'ADD_MESSAGE', payload: assistantMessage });
+
+    // Reset streaming content ref
+    streamingContentRef.current = '';
+
     // Set loading
     dispatch({ type: 'SET_LOADING', payload: true });
 
     try {
-      // Query RAG API (will save to chat automatically)
-      const response: QueryResponse = await apiService.queryRAG(content, chatId);
+      // Use streaming API
+      await apiService.queryRAGStream(
+        content,
+        chatId,
+        state.provider,
+        (chunk: string) => {
+          // Append chunk to streaming content
+          streamingContentRef.current += chunk;
+          // Update message content with accumulated content
+          dispatch({
+            type: 'UPDATE_MESSAGE',
+            payload: {
+              id: assistantMessageId,
+              content: streamingContentRef.current,
+            },
+          });
+        },
+        (response: QueryResponse) => {
+          // Update message with final response and sources
+          // Use the accumulated content from streamingContentRef
+          dispatch({
+            type: 'UPDATE_MESSAGE_WITH_SOURCES',
+            payload: {
+              id: assistantMessageId,
+              content: streamingContentRef.current,
+              sources: response.sources,
+            },
+          });
 
-      // Add assistant message
-      const assistantMessage: Message = {
-        id: `temp-${Date.now() + 1}`,
-        chatId: chatId!,
-        role: 'assistant',
-        content: response.answer,
-        sources: response.sources,
-        createdAt: new Date().toISOString(),
-        timestamp: new Date(),
-      };
-      dispatch({ type: 'ADD_MESSAGE', payload: assistantMessage });
-
-      // Reload messages to get actual IDs from server
-      await loadChat(chatId!);
+          // Reload messages to get actual IDs from server
+          loadChat(chatId!);
+        },
+        (error: Error) => {
+          const errorMessage = error.message || 'An error occurred';
+          dispatch({
+            type: 'UPDATE_MESSAGE',
+            payload: {
+              id: assistantMessageId,
+              content: errorMessage,
+            },
+          });
+          dispatch({ type: 'SET_ERROR', payload: errorMessage });
+          showToast.error(errorMessage);
+        },
+      );
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'An error occurred';
-      const errorMsg: Message = {
-        id: `temp-${Date.now() + 1}`,
-        chatId: chatId!,
-        role: 'assistant',
-        content: errorMessage,
-        createdAt: new Date().toISOString(),
-        timestamp: new Date(),
-      };
-      dispatch({ type: 'ADD_MESSAGE', payload: errorMsg });
+      dispatch({
+        type: 'UPDATE_MESSAGE',
+        payload: {
+          id: assistantMessageId,
+          content: errorMessage,
+        },
+      });
       dispatch({ type: 'SET_ERROR', payload: errorMessage });
       showToast.error(errorMessage);
     } finally {
@@ -218,6 +288,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'SET_CHAT_ID', payload: chatId });
   };
 
+  const setProvider = (provider: AIProvider) => {
+    dispatch({ type: 'SET_PROVIDER', payload: provider });
+  };
+
   return (
     <ChatContext.Provider
       value={{
@@ -227,6 +301,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         loadChat,
         loadMoreMessages,
         setChatId,
+        setProvider,
       }}
     >
       {children}

@@ -184,7 +184,25 @@ export class DocumentsController {
     @Param('id') id: string,
   ): Promise<DocumentResponseDto> {
     const document = await this.documentsService.getDocument(id);
-    return document
+    return document;
+  }
+
+  @Get(':id/content')
+  @ApiOperation({ summary: 'Get document content' })
+  @ApiParam({ name: 'id', description: 'Document ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Document content',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Document not found',
+    type: ErrorResponseDto,
+  })
+  async getDocumentContent(
+    @Param('id') id: string,
+  ): Promise<{ content: string; fileName: string; fileType: string }> {
+    return await this.documentsService.getDocumentContent(id);
   }
 }
 

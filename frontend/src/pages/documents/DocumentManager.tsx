@@ -1,13 +1,16 @@
-import { ChangeEvent } from 'react';
+import { ChangeEvent, useState } from 'react';
 import { useDocuments } from '../../contexts/DocumentContext';
 import { DOCUMENT_STATUS, FILE_CONSTANTS } from '../../constants/app.constants';
 import { showToast } from '../../utils/toast';
 import { DocumentShimmer } from '../../components/common/Shimmer';
-import { Upload, FileText, CheckCircle2, Clock, XCircle, Loader2 } from 'lucide-react';
+import { DocumentViewer } from '../../components/documents/DocumentViewer';
+import { Upload, FileText, CheckCircle2, Clock, XCircle, Loader2, Eye } from 'lucide-react';
 import './DocumentManager.scss';
 
 function DocumentManager() {
   const { state, uploadDocument, uploadDocuments, processDocument, loadMoreDocuments } = useDocuments();
+  const [viewingDocId, setViewingDocId] = useState<string | null>(null);
+  const [viewingFileName, setViewingFileName] = useState<string>('');
 
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -171,16 +174,29 @@ function DocumentManager() {
                       {getStatusIcon(doc.status)}
                       {getStatusBadge(doc.status)}
                     </div>
-                    {doc.status === DOCUMENT_STATUS.PENDING && (
+                    <div className="action-buttons">
                       <button
-                        onClick={() => handleProcessDocument(doc.id)}
-                        disabled={state.isLoading}
-                        className="process-button"
+                        onClick={() => {
+                          setViewingDocId(doc.id);
+                          setViewingFileName(doc.fileName);
+                        }}
+                        className="view-button"
+                        title="View document"
                       >
-                        <Loader2 className="icon" />
-                        <span>{state.isLoading ? 'Processing...' : 'Process'}</span>
+                        <Eye className="icon" />
+                        <span>View</span>
                       </button>
-                    )}
+                      {doc.status === DOCUMENT_STATUS.PENDING && (
+                        <button
+                          onClick={() => handleProcessDocument(doc.id)}
+                          disabled={state.isLoading}
+                          className="process-button"
+                        >
+                          <Loader2 className="icon" />
+                          <span>{state.isLoading ? 'Processing...' : 'Process'}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -197,6 +213,17 @@ function DocumentManager() {
           </div>
         )}
       </div>
+      {viewingDocId && (
+        <DocumentViewer
+          docId={viewingDocId}
+          fileName={viewingFileName}
+          isOpen={!!viewingDocId}
+          onClose={() => {
+            setViewingDocId(null);
+            setViewingFileName('');
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -28,6 +28,10 @@ function ChatSidebar() {
   };
 
   const handleSelectChat = async (chatId: string) => {
+    // Don't reload if this chat is already selected
+    if (chatState.currentChatId === chatId) {
+      return;
+    }
     setChatId(chatId);
     await loadChat(chatId);
   };

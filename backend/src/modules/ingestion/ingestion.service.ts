@@ -1,17 +1,18 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DocumentsService } from '../documents/documents.service';
-import { OllamaService } from './services/ollama.service';
+import { AIProviderFactory } from './services/ai-provider.factory';
 import { ChunkService } from './services/chunk.service';
 import { StoryChunkRepository } from '../database/repositories/story-chunk.repository';
 import { StoryChunk } from '../database/entities/story-chunk.entity';
 import { DOCUMENT_STATUS } from '../../common/constants/app.constants';
+import { EMBEDDING_DIMENSION } from './interfaces/ai-provider.interface';
 import * as fs from 'fs';
 
 @Injectable()
 export class IngestionService {
   constructor(
     private readonly documentsService: DocumentsService,
-    private readonly ollamaService: OllamaService,
+    private readonly aiProviderFactory: AIProviderFactory,
     private readonly chunkService: ChunkService,
     private readonly chunkRepository: StoryChunkRepository,
   ) { }
@@ -36,10 +37,22 @@ export class IngestionService {
       // Chunk the document
       const chunks = this.chunkService.chunkText(content);
 
+      // Get the default AI provider for embeddings
+      const aiProvider = this.aiProviderFactory.getProvider();
+
       // Generate embeddings for each chunk
       const chunksWithEmbeddings = await Promise.all(
         chunks.map(async (chunk) => {
-          const embedding = await this.ollamaService.generateEmbedding(chunk);
+          const embedding = await aiProvider.generateEmbedding(chunk);
+          
+          // Validate embedding dimension
+          if (embedding.length !== EMBEDDING_DIMENSION) {
+            throw new Error(
+              `Embedding dimension mismatch: expected ${EMBEDDING_DIMENSION}, got ${embedding.length}. ` +
+              `Provider: ${aiProvider.constructor.name}`,
+            );
+          }
+          
           return {
             docId,
             chunk,

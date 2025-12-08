@@ -3,6 +3,7 @@ export const API_ENDPOINTS = {
   DOCUMENTS_SINGLE: '/api/documents/single',
   INGEST: '/api/ingest',
   RAG_QUERY: '/api/rag/query',
+  RAG_QUERY_STREAM: '/api/rag/query/stream',
   CHATS: '/api/chat',
   CHAT_MESSAGES: (chatId: string) => `/api/chat/${chatId}/messages`,
 } as const;

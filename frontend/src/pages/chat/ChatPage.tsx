@@ -3,11 +3,12 @@ import { useChat } from '../../contexts/ChatContext';
 import { CHAT_CONSTANTS } from '../../constants/app.constants';
 import { MessageShimmer } from '../../components/common/Shimmer';
 import ChatSidebar from '../../components/chat/ChatSidebar';
-import { Send, Sparkles } from 'lucide-react';
+import SourcesAccordion from '../../components/chat/SourcesAccordion';
+import { Send } from 'lucide-react';
 import './ChatPage.scss';
 
 function ChatPage() {
-  const { state, sendMessage, loadMoreMessages } = useChat();
+  const { state, sendMessage, loadMoreMessages, setProvider } = useChat();
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -94,20 +95,11 @@ function ChatPage() {
             <div key={message.id} className={`message ${message.role}`}>
               <div className="message-content">
                 <p>{message.content}</p>
-                {message.sources && message.sources.length > 0 && (
-                  <div className="sources">
-                    <strong>
-                      <Sparkles className="icon" />
-                      Sources:
-                    </strong>
-                    {message.sources.map((source, idx) => (
-                      <div key={idx} className="source-item">
-                        <span className="doc-id">Doc: {source.docId}</span>
-                        <p className="source-preview">{source.chunk}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {message.sources &&
+                  message.sources.length > 0 &&
+                  message.role === 'assistant' && (
+                    <SourcesAccordion sources={message.sources} />
+                  )}
               </div>
             </div>
           ))}
@@ -123,6 +115,21 @@ function ChatPage() {
           )}
 
           <div ref={messagesEndRef} />
+        </div>
+
+        <div className="provider-selector">
+          <label htmlFor="provider-select">AI Provider:</label>
+          <select
+            id="provider-select"
+            value={state.provider}
+            onChange={(e) => setProvider(e.target.value as 'gpt' | 'gemini' | 'ollama')}
+            disabled={state.isLoading}
+            className="provider-select"
+          >
+            <option value="ollama">Ollama</option>
+            <option value="gpt">GPT (OpenAI)</option>
+            <option value="gemini">Gemini (Google)</option>
+          </select>
         </div>
 
         <form className="input-form" onSubmit={handleSubmit}>

@@ -135,6 +135,25 @@ export class DocumentsService {
     return file ? path.join(this.uploadsDir, file) : null;
   }
 
+  async getDocumentContent(id: string): Promise<{ content: string; fileName: string; fileType: string }> {
+    const document = await this.documentRepository.findById(id);
+    if (!document) {
+      throw new NotFoundException(`Document with ID ${id} not found`);
+    }
+
+    const filePath = this.getDocumentPath(id);
+    if (!filePath || !fs.existsSync(filePath)) {
+      throw new NotFoundException(`Document file not found for ID ${id}`);
+    }
+
+    const content = fs.readFileSync(filePath, 'utf-8');
+    return {
+      content,
+      fileName: document.fileName,
+      fileType: document.fileType,
+    };
+  }
+
   private toDto(document: any): DocumentResponseDto {
     return {
       id: document.id,

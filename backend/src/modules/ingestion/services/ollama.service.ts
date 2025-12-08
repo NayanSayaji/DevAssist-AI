@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AppConfigService } from '../../../configs/config.service';
+import { IAIProvider, EMBEDDING_DIMENSION } from '../interfaces/ai-provider.interface';
 
 @Injectable()
-export class OllamaService {
+export class OllamaService implements IAIProvider {
   private readonly logger = new Logger(OllamaService.name);
   private readonly ollamaUrl: string;
   private readonly embeddingModel: string;
@@ -118,6 +119,92 @@ export class OllamaService {
       );
       throw error;
     }
+  }
+
+  async *generateCompletionStream(prompt: string): AsyncIterable<string> {
+    const startTime = Date.now();
+    this.logger.debug(`Generating Ollama streaming completion for prompt (length: ${prompt.length})`);
+
+    try {
+      const response = await fetch(`${this.ollamaUrl}/api/generate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: this.llmModel,
+          prompt,
+          stream: true,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(
+          `Ollama streaming API error: ${response.statusText} - ${errorText}`,
+        );
+      }
+
+      if (!response.body) {
+        throw new Error('Response body is null');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (line.trim()) {
+              try {
+                const data = JSON.parse(line);
+                if (data.response) {
+                  yield data.response;
+                }
+              } catch (e) {
+                // Skip invalid JSON lines
+                continue;
+              }
+            }
+          }
+        }
+
+        // Process remaining buffer
+        if (buffer.trim()) {
+          try {
+            const data = JSON.parse(buffer);
+            if (data.response) {
+              yield data.response;
+            }
+          } catch (e) {
+            // Skip invalid JSON
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+
+      const duration = Date.now() - startTime;
+      this.logger.debug(`Ollama streaming completion finished in ${duration}ms`);
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      this.logger.error(
+        `Failed to generate Ollama streaming completion after ${duration}ms: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+      throw error;
+    }
+  }
+
+  getEmbeddingDimension(): number {
+    return EMBEDDING_DIMENSION; // 768 dimensions to match database schema
   }
 }
 
